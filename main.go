@@ -176,6 +176,7 @@ func main() {
 	http.HandleFunc("/tasks", app.requireAuth(app.tasksListHandler))
 	http.HandleFunc("/management", app.requireAuth(app.managementRedirect))
 	http.HandleFunc("/management/", app.requireAuth(app.managementRoutes))
+	http.HandleFunc("/api/inbox", app.requireAuth(app.apiInboxHandler))
 	http.HandleFunc("/api/task/", app.requireAuth(app.apiTaskHandler))
 	http.HandleFunc("/api/project/", app.requireAuth(app.apiProjectHandler))
 	http.HandleFunc("/api/area/", app.requireAuth(app.apiAreaHandler))

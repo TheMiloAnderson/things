@@ -5,10 +5,6 @@
         <h2 class="text-xl font-semibold">Inbox</h2>
         <textarea id="inbox-auto-textarea" name="inbox" rows="3"
             class="w-full rounded-md border border-cgr-border bg-cgr-panel/50 px-3 py-2 text-sm text-white placeholder-gray-500 shadow-inner focus:border-cgr-sage focus:outline-none focus:ring-1 focus:ring-cgr-sage min-h-[5rem] overflow-hidden resize-none">{{.Inbox}}</textarea>
-        <button type="submit"
-            class="rounded-md bg-cgr-sage px-3 py-1.5 text-sm font-medium text-cgr-base hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-cgr-sage focus:ring-offset-2 focus:ring-offset-cgr-base transition-[filter]">
-            Save
-        </button>
     </form>
 
     <div class="w-full xl:w-72 shrink-0 space-y-5">
@@ -131,12 +127,92 @@
 (function () {
   var ta = document.getElementById('inbox-auto-textarea');
   if (!ta) return;
+  var form = ta.form;
+  var saveDelayMs = 2500;
+  var savedValue = ta.value;
+  var timer = null;
+  var inFlight = false;
+  var queued = false;
+
   function fitHeight() {
     ta.style.height = 'auto';
     ta.style.height = ta.scrollHeight + 'px';
   }
-  ta.addEventListener('input', fitHeight);
+
+  function alertSaveError(detail) {
+    var msg = 'Could not save inbox.';
+    if (detail) msg += ' ' + detail;
+    window.alert(msg);
+  }
+
+  function parseJSON(res) {
+    var ct = res.headers.get('content-type') || '';
+    if (ct.indexOf('application/json') === -1) {
+      return Promise.resolve({ res: res, data: null });
+    }
+    return res.json().then(function (data) {
+      return { res: res, data: data };
+    }).catch(function () {
+      return { res: res, data: null };
+    });
+  }
+
+  function saveInbox() {
+    var value = ta.value;
+    if (value === savedValue) {
+      queued = false;
+      return Promise.resolve(true);
+    }
+    inFlight = true;
+    queued = false;
+    return window.csrfFetch('/api/inbox', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ inbox: value })
+    }).then(parseJSON).then(function (x) {
+      inFlight = false;
+      if (x.res.ok && x.data && x.data.ok) {
+        savedValue = value;
+        if (ta.value === value) {
+          window.markFormSaved(form);
+        }
+        if (queued || ta.value !== savedValue) {
+          return saveInbox();
+        }
+        return true;
+      }
+      var detail = (x.data && x.data.error) ? x.data.error : '';
+      alertSaveError(detail);
+      return false;
+    }).catch(function () {
+      inFlight = false;
+      alertSaveError('');
+      return false;
+    });
+  }
+
+  function scheduleSave() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(function () {
+      timer = null;
+      if (inFlight) {
+        queued = true;
+        return;
+      }
+      saveInbox();
+    }, saveDelayMs);
+  }
+
+  ta.addEventListener('input', function () {
+    fitHeight();
+    scheduleSave();
+  });
   window.addEventListener('resize', fitHeight);
+  if (form) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+    });
+  }
   fitHeight();
 })();
 </script>

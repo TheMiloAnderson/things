@@ -455,6 +455,70 @@ func TestAPITaskHandler_UpdateAndDone(t *testing.T) {
 	})
 }
 
+func TestAPIInboxHandler(t *testing.T) {
+	data := &fakeHandlerData{User: models.User{ID: 1, Name: "Test User", Inbox: "old"}}
+	app := testApp(data, &fakeAuth{UID: 1, OK: true})
+	h := app.requireAuth(app.apiInboxHandler)
+
+	t.Run("saves inbox JSON", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/api/inbox", strings.NewReader(`{"inbox":"new notes"}`))
+		r.Header.Set("Content-Type", "application/json")
+		h(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status %d, want 200", w.Code)
+		}
+		var resp apiJSONResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if !resp.OK {
+			t.Fatalf("expected ok, got %+v", resp)
+		}
+		if data.User.Inbox != "new notes" {
+			t.Fatalf("inbox %q, want %q", data.User.Inbox, "new notes")
+		}
+	})
+
+	t.Run("rejects non-POST", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodGet, "/api/inbox", nil)
+		h(w, r)
+		if w.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("status %d, want 405", w.Code)
+		}
+	})
+
+	t.Run("rejects invalid JSON", func(t *testing.T) {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/api/inbox", strings.NewReader(`{`))
+		r.Header.Set("Content-Type", "application/json")
+		h(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("status %d, want 400", w.Code)
+		}
+	})
+
+	t.Run("reports save errors", func(t *testing.T) {
+		data.UpdateInboxErr = sql.ErrConnDone
+		defer func() { data.UpdateInboxErr = nil }()
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodPost, "/api/inbox", strings.NewReader(`{"inbox":"x"}`))
+		r.Header.Set("Content-Type", "application/json")
+		h(w, r)
+		if w.Code != http.StatusInternalServerError {
+			t.Fatalf("status %d, want 500", w.Code)
+		}
+		var resp apiJSONResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp.OK || resp.Error == "" {
+			t.Fatalf("expected error response, got %+v", resp)
+		}
+	})
+}
+
 func TestAPITaskHandler_RequiresAuth(t *testing.T) {
 	data := &fakeHandlerData{TasksByID: map[int]models.Task{1: {ID: 1, Name: "x", UserID: 1}}}
 	app := testApp(data, &fakeAuth{OK: false})
