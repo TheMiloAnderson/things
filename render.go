@@ -37,3 +37,17 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, name string, data P
 	}
 	_, _ = w.Write(buf.Bytes())
 }
+
+// csrfTokenHandler returns a fresh CSRF token so long-open pages can replace one
+// whose cookie has expired. If the cookie is missing, gorilla/csrf issues a new
+// one on this response.
+func (a *App) csrfTokenHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, apiJSONResponse{OK: false, Error: "method not allowed"})
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, struct {
+		Token string `json:"token"`
+	}{Token: csrf.Token(r)})
+}

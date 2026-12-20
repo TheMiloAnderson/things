@@ -169,6 +169,7 @@ func main() {
 	http.HandleFunc("/forgot-password", app.forgotPasswordHandler)
 	http.HandleFunc("/reset-password", app.resetPasswordHandler)
 	http.HandleFunc("/resend-verification", app.resendVerificationHandler)
+	http.HandleFunc("/csrf-token", app.csrfTokenHandler)
 
 	http.HandleFunc("/", app.requireAuth(app.inboxHandler))
 	http.HandleFunc("/inbox/project", app.requireAuth(app.inboxProjectHandler))
